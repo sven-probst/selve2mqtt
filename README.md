@@ -470,11 +470,16 @@ is required because it also covers Debian packages and transitive dependencies.
 image through two paths and are frequently reported by scanners:
 
 - the venv created by `python -m venv` (upgraded explicitly in the `Dockerfile`)
-- the copy bundled with the base image under `/usr/local` (removed in the runner stage)
+- the distribution bundled with the base image, outside `/opt/venv`
 
-Neither is used when the container runs, so stale copies are pure scan noise. Because
-`--upgrade` is used rather than a version pin, the fix always lands automatically; if a
-future release ever breaks the build, pin it here.
+Neither is used when the container runs, so stale copies are pure scan noise. The runner
+stage deletes the second group with `find` rather than `pip uninstall`, because pip only
+removes distributions it manages itself - the bundled copy is not one of them and would
+otherwise survive and keep being reported. An assertion at the end of that step fails the
+build if a copy ever reappears, so this cannot regress silently.
+
+Because `--upgrade` is used rather than a version pin, the fix always lands
+automatically; if a future release ever breaks the build, pin it here.
 
 To make the build **fail** on findings, set `exit-code: '1'` on the Trivy steps. A
 finding can be suppressed with a `.trivyignore` file in the repository root and

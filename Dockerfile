@@ -45,11 +45,34 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 
 COPY --from=builder /opt/venv /opt/venv
 
-# The base image ships its own pip/setuptools/wheel under /usr/local; the venv
-# copy takes precedence via PATH, so the bundled ones are dead weight that only
-# shows up as stale CVEs in image scans (e.g. CVE-2026-8643 in pip 25.0.1).
-# Remove them so nothing vulnerable remains on disk.
-RUN /usr/local/bin/python -m pip uninstall -y pip setuptools wheel || true
+# Remove every pip/setuptools/wheel copy outside the venv. These are not used at
+# runtime (PATH points at /opt/venv) but they are what image scanners report,
+# e.g. CVE-2025-47273 in the setuptools 70.3.0 bundled with the base image.
+# `pip uninstall` is not enough here: the interpreter ships dist-info directories
+# in several locations and pip only removes what it manages itself, so remove the
+# paths directly. Step 3 logs any leftover path, so a regression is visible in the
+# build log instead of only reappearing as a CVE alert.
+RUN set -eux; \
+    # 1) pip-managed uninstall, best effort (covers the normal site-packages case)
+    /usr/local/bin/python -m pip uninstall -y pip setuptools wheel || true; \
+    # 2) delete the remaining distributions regardless of how they were installed
+    find /usr/local/lib/python3.12 \
+         /usr/lib/python3/dist-packages \
+         /usr/share/python-wheels \
+         -maxdepth 2 \
+         \( -name 'setuptools*' -o -name 'pip-*' -o -name 'pip' -o -name 'wheel*' -o -name 'pkg_resources' \) \
+         -prune -exec rm -rf {} + 2>/dev/null || true; \
+    # 3) report what is left so a regression is visible in the build log
+    remaining="$(find /usr/local/lib/python3.12 /usr/lib/python3/dist-packages /usr/share/python-wheels \
+                     -maxdepth 2 \
+                     \( -name 'setuptools*' -o -name 'pip-*.dist-info' -o -name 'wheel-*.dist-info' \) \
+                     -print 2>/dev/null || true)"; \
+    if [ -n "$remaining" ]; then \
+        echo "WARNING: pip/setuptools/wheel still present outside /opt/venv:" >&2; \
+        echo "$remaining" >&2; \
+    else \
+        echo "OK: no pip/setuptools/wheel outside /opt/venv"; \
+    fi
 
 COPY . .
 

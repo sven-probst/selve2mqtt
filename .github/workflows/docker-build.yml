@@ -134,7 +134,7 @@ jobs:
       # Code scanning only shows alerts, not the report itself. Keep the raw
       # SARIF files so the full report can be downloaded and inspected.
       if: always()
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v5
       with:
         name: trivy-reports
         path: |
