@@ -1,4 +1,4 @@
-FROM python:3.12-slim-trixie AS builder
+FROM python:3.15-slim-trixie AS builder
 
 WORKDIR /app
 
@@ -27,7 +27,7 @@ RUN --mount=type=cache,target=/root/.cache/pip \
     pip install -r requirements.txt && \
     pip install --upgrade setuptools wheel
 
-FROM python:3.12-slim-trixie AS runner
+FROM python:3.15-slim-trixie AS runner
 
 ARG VERSION=dev
 ENV APP_VERSION=$VERSION
