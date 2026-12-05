@@ -2,6 +2,6 @@ python-selve-new~=2.5
 paho-mqtt~=2.2
 pyyaml~=6.0
 fastapi~=0.165
-uvicorn~=0.52
+uvicorn~=0.55
 websockets~=17.4
 pydantic~=2.14
