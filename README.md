@@ -443,5 +443,29 @@ This project uses:
 2. Add the language code to `LANGUAGE_CODES` in `models.py:AppConfig`.
 3. Set `language: "xx"` in your `config.yaml`.
 
+## Supply Chain & Vulnerability Scanning
+
+Dependency updates and CVE reporting are partially automated:
+
+| Mechanism | Where | What it covers |
+|-----------|-------|----------------|
+| **Dependabot alerts** | *Security → Dependabot alerts* | Publishes advisories matching the versions resolved from `requirements.txt` |
+| `.github/dependabot.yml` | *Pull requests* | Weekly update PRs for `pip`, `docker` (base image) and `github-actions` |
+| **Trivy** in `.github/workflows/docker-build.yml` | *Security → Code scanning* | OS packages of the `python:3.12-slim-trixie` base image **and** all Python packages actually installed in `/opt/venv` — plus Dockerfile misconfigurations |
+| **Dependency graph** | *Insights → Dependency graph* | Resolved dependency tree / SBOM |
+
+The image scan runs after every build and additionally every Monday at 04:00 UTC
+(`schedule` trigger, `workflow_dispatch` for manual runs), so CVEs published after the
+last commit are still detected.
+
+`requirements.txt` uses `~=` ranges instead of exact pins: security fixes flow in
+automatically on the next build, but the *scan* is what tells you whether a pulled-in
+version is vulnerable. Scanning the built image (rather than only the requirements file)
+is required because it also covers Debian packages and transitive dependencies.
+
+To make the build **fail** on findings, set `exit-code: '1'` on the Trivy steps. A
+finding can be suppressed with a `.trivyignore` file in the repository root and
+`trivyignores: .trivyignore` on the scan step.
+
 ## License
 This project is licensed under the MIT License - see the LICENSE file for details.

@@ -1,0 +1,68 @@
+# Dependabot configuration
+# https://docs.github.com/code-security/dependabot/dependabot-options-reference
+#
+# Keeps Python dependencies, the base image / Dockerfile and the GitHub Actions
+# used by the workflows up to date and feeds the "Dependabot alerts" tab under
+# Security -> Dependabot alerts so newly published CVEs show up automatically.
+version: 2
+
+updates:
+  # Python runtime dependencies (requirements.txt uses "~=" ranges, so Dependabot
+  # opens a PR when a newer release inside/across the compatible range appears).
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "04:00"
+      timezone: Etc/UTC
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: deps
+    labels:
+      - dependencies
+      - python
+    groups:
+      # Bundle minor/patch bumps into one reviewable PR; majors stay separate
+      # because they may need code changes.
+      python-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+
+  # Base image (python:3.12-slim-trixie) and anything else in the Dockerfile.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "04:00"
+      timezone: Etc/UTC
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: deps
+    labels:
+      - dependencies
+      - docker
+
+  # Actions pinned in .github/workflows/*.yml (checkout, buildx, metadata, trivy,
+  # codeql, ...). Keeps the supply chain of the build pipeline current.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "04:00"
+      timezone: Etc/UTC
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: ci
+    labels:
+      - dependencies
+      - github-actions
+    groups:
+      github-actions:
+        patterns:
+          - "*"

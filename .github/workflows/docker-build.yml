@@ -7,6 +7,11 @@ on:
       - main
     tags:
       - '*.*'
+  # Weekly re-scan so CVEs published after the last build are picked up
+  # (the base image and PyPI packages keep getting new advisories over time).
+  schedule:
+    - cron: '0 4 * * 1' # Every Monday at 04:00 UTC
+  workflow_dispatch: # Allow a manual run from the Actions tab
 
 # Opt into Node.js 24 for all javascript actions to avoid deprecation warnings
 env:
@@ -18,6 +23,7 @@ jobs:
     permissions:
       contents: read
       packages: write # Required to push images to GitHub Container Registry
+      security-events: write # Required to upload the Trivy SARIF report to code scanning
 
     steps:
     - name: Checkout repository
@@ -58,3 +64,54 @@ jobs:
         cache-to: type=gha,mode=max # Store build cache in GitHub Actions
         provenance: false # allow included healthcheck
         outputs: type=image,push-by-digest=false,name-canonical=true
+
+    # --- Security scanning -------------------------------------------------
+    # Trivy inspects the image that was just built: OS packages of the
+    # python:3.12-slim-trixie base (Debian) plus all Python packages actually
+    # installed in /opt/venv. Results land in Security -> Code scanning (SARIF),
+    # where Dependabot alerts do not cover container contents.
+    - name: Load image into the local Docker daemon for scanning
+      run: |
+        # Multi-arch images cannot be loaded directly; re-build only the native
+        # platform without pushing, reusing the GHA build cache from above.
+        docker buildx build \
+          --platform linux/amd64 \
+          --tag selve2mqtt:scan \
+          --load \
+          --build-arg VERSION=${{ steps.meta.outputs.version }} \
+          --cache-from type=gha \
+          .
+
+    - name: Run Trivy vulnerability scanner (image)
+      uses: aquasecurity/trivy-action@0.36.0
+      with:
+        image-ref: selve2mqtt:scan
+        format: sarif
+        output: trivy-image.sarif
+        severity: CRITICAL,HIGH
+        ignore-unfixed: true # Only report findings that have a released fix
+        # Always exit 0: the SARIF report is the source of truth. Flip to '1'
+        # once you want the build to fail on CRITICAL/HIGH findings.
+        exit-code: '0'
+        vuln-type: os,library
+
+    - name: Run Trivy misconfiguration scanner (Dockerfile)
+      uses: aquasecurity/trivy-action@0.36.0
+      with:
+        scan-type: config
+        scan-ref: .
+        format: sarif
+        output: trivy-config.sarif
+        severity: CRITICAL,HIGH
+        exit-code: '0'
+
+    - name: Upload Trivy results to GitHub code scanning
+      # Runs even if a scan step above failed; the files are checked individually
+      # because a single missing report must not break the whole workflow.
+      if: always()
+      continue-on-error: true
+      uses: github/codeql-action/upload-sarif@v4
+      with:
+        sarif_file: .
+        category: trivy
+
