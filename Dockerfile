@@ -16,16 +16,25 @@ COPY requirements.txt .
 RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 
-# setuptools/wheel are pulled in transitively as build dependencies of
-# sdist-only packages (pybase64, untangle, ...). They are not used at runtime,
-# but a stale copy triggers CVE alerts, so upgrade them explicitly before
-# installing the app dependencies to keep the venv free of an old copy:
+# setuptools/wheel are only needed while building sdist-only dependencies. They
+# are not runtime dependencies of this application, but they end up in the venv
+# and are reported by image scanners, so purge them once the install is done:
 #   CVE-2025-47273  path traversal in PackageIndex.download   (fixed 78.1.1)
 #   CVE-2026-59890  MANIFEST.in exclusion bypass via NFC/NFD  (fixed 83.0.0)
 RUN --mount=type=cache,target=/root/.cache/pip \
-    pip install --upgrade pip setuptools wheel && \
+    pip install --upgrade pip && \
     pip install -r requirements.txt && \
-    pip install --upgrade setuptools wheel
+    pip uninstall -y setuptools wheel || true
+
+# Prove the purge worked; the build fails if a vulnerable copy is still around.
+RUN set -eux; \
+    for dist in setuptools wheel; do \
+        if pip show "$dist" > /dev/null 2>&1; then \
+            echo "ERROR: $dist is still installed in the venv" >&2; \
+            exit 1; \
+        fi; \
+    done; \
+    echo "OK: setuptools/wheel purged from the venv"
 
 FROM python:3.15-slim-trixie AS runner
 
@@ -45,35 +54,21 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 
 COPY --from=builder /opt/venv /opt/venv
 
-# Remove every pip/setuptools/wheel copy outside the venv. These are not used at
-# runtime (PATH points at /opt/venv) but they are what image scanners report,
-# e.g. CVE-2025-47273 in the setuptools 70.3.0 bundled with the base image.
-# `pip uninstall` is not enough here: the interpreter ships dist-info directories
-# in several locations and pip only removes what it manages itself, so remove the
-# paths directly. Step 3 logs any leftover path, so a regression is visible in the
-# build log instead of only reappearing as a CVE alert.
+# The base image ships its own pip/setuptools/wheel (e.g. setuptools 70.3.0 with
+# CVE-2025-47273). They are unused because PATH points at /opt/venv, but scanners
+# report them, so drop them. `pip uninstall` alone is not reliable here (the
+# distribution may not be pip-managed), hence the direct file removal.
 RUN set -eux; \
-    # 1) pip-managed uninstall, best effort (covers the normal site-packages case)
     /usr/local/bin/python -m pip uninstall -y pip setuptools wheel || true; \
-    # 2) delete the remaining distributions wherever the base image put them.
-    #    A whole-filesystem scan is used because the location is not stable across
-    #    base image variants (site-packages, dist-packages, python-wheels, ...).
-    #    /opt/venv is excluded: those copies are kept and are the ones in use.
     find / -xdev \
          \( -name 'setuptools' -o -name 'setuptools-*' -o -name 'pkg_resources' \
             -o -name 'pip' -o -name 'pip-*' -o -name 'wheel' -o -name 'wheel-*' \) \
          -not -path '/opt/venv/*' \
          -not -path '/proc/*' \
          -prune -exec rm -rf {} + 2>/dev/null || true; \
-    # 3) report what is left so a regression is visible in the build log
-    remaining="$(find / -xdev \( -name 'setuptools-*' -o -name 'pip-*.dist-info' -o -name 'wheel-*.dist-info' \) \
-                     -not -path '/opt/venv/*' -not -path '/proc/*' 2>/dev/null || true)"; \
-    if [ -n "$remaining" ]; then \
-        echo "WARNING: pip/setuptools/wheel still present outside /opt/venv:" >&2; \
-        echo "$remaining" >&2; \
-    else \
-        echo "OK: no pip/setuptools/wheel outside /opt/venv"; \
-    fi
+    left="$(find / -xdev \( -name 'setuptools-*' -o -name 'pip-*.dist-info' -o -name 'wheel-*.dist-info' \) \
+                -not -path '/opt/venv/*' -not -path '/proc/*' 2>/dev/null || true)"; \
+    if [ -n "$left" ]; then echo "WARNING: leftovers: $left" >&2; else echo "OK: base image is clean"; fi
 
 COPY . .
 
