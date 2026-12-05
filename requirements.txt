@@ -1,4 +1,7 @@
-python-selve-new~=2.5
+# 2.5.20 is the newest release (2026-10-13). Upstream declares support up to
+# Python 3.13 while the image runs 3.15; verified working with real covers, but
+# re-check cover movement after upgrading this pin.
+python-selve-new~=2.5.20
 paho-mqtt~=2.2
 pyyaml~=6.0
 fastapi~=0.165
