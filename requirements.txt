@@ -3,5 +3,5 @@ paho-mqtt~=2.1
 pyyaml~=6.0
 fastapi~=0.165
 uvicorn~=0.52
-websockets~=17.0
+websockets~=17.4
 pydantic~=2.14
