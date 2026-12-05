@@ -55,18 +55,19 @@ COPY --from=builder /opt/venv /opt/venv
 RUN set -eux; \
     # 1) pip-managed uninstall, best effort (covers the normal site-packages case)
     /usr/local/bin/python -m pip uninstall -y pip setuptools wheel || true; \
-    # 2) delete the remaining distributions regardless of how they were installed
-    find /usr/local/lib/python3.12 \
-         /usr/lib/python3/dist-packages \
-         /usr/share/python-wheels \
-         -maxdepth 2 \
-         \( -name 'setuptools*' -o -name 'pip-*' -o -name 'pip' -o -name 'wheel*' -o -name 'pkg_resources' \) \
+    # 2) delete the remaining distributions wherever the base image put them.
+    #    A whole-filesystem scan is used because the location is not stable across
+    #    base image variants (site-packages, dist-packages, python-wheels, ...).
+    #    /opt/venv is excluded: those copies are kept and are the ones in use.
+    find / -xdev \
+         \( -name 'setuptools' -o -name 'setuptools-*' -o -name 'pkg_resources' \
+            -o -name 'pip' -o -name 'pip-*' -o -name 'wheel' -o -name 'wheel-*' \) \
+         -not -path '/opt/venv/*' \
+         -not -path '/proc/*' \
          -prune -exec rm -rf {} + 2>/dev/null || true; \
     # 3) report what is left so a regression is visible in the build log
-    remaining="$(find /usr/local/lib/python3.12 /usr/lib/python3/dist-packages /usr/share/python-wheels \
-                     -maxdepth 2 \
-                     \( -name 'setuptools*' -o -name 'pip-*.dist-info' -o -name 'wheel-*.dist-info' \) \
-                     -print 2>/dev/null || true)"; \
+    remaining="$(find / -xdev \( -name 'setuptools-*' -o -name 'pip-*.dist-info' -o -name 'wheel-*.dist-info' \) \
+                     -not -path '/opt/venv/*' -not -path '/proc/*' 2>/dev/null || true)"; \
     if [ -n "$remaining" ]; then \
         echo "WARNING: pip/setuptools/wheel still present outside /opt/venv:" >&2; \
         echo "$remaining" >&2; \
