@@ -103,23 +103,6 @@ jobs:
         exit-code: '0'
         vuln-type: os,library
 
-    - name: Show pip/setuptools findings in the log
-      # Diagnostic: prints the exact file paths Trivy reports for the build-only
-      # packages, so the cleanup step can be validated against the real image
-      # layout instead of a guessed path. Never fails the build.
-      continue-on-error: true
-      run: |
-        echo '=== files outside /opt/venv ==='
-        docker run --rm --entrypoint sh selve2mqtt:scan -c \
-          "find / -xdev \( -name 'setuptools*' -o -name 'pip-*' -o -name 'wheel-*' -o -name 'pkg_resources' \) -not -path '/opt/venv/*' -not -path '/proc/*' -print 2>/dev/null | head -40"
-        echo '=== venv (must stay) ==='
-        docker run --rm --entrypoint sh selve2mqtt:scan -c \
-          "find /opt/venv -maxdepth 6 \( -name 'setuptools*' -o -name 'pip-*.dist-info' \) -print 2>/dev/null | head -10"
-        echo '=== setuptools dist-info outside /opt/venv ==='
-        docker run --rm --entrypoint sh selve2mqtt:scan -c \
-          "find / -xdev -name 'setuptools-*.dist-info' -not -path '/opt/venv/*' -print 2>/dev/null"
-
-
     - name: Run Trivy misconfiguration scanner (Dockerfile)
       uses: aquasecurity/trivy-action@v0.36.0
       with:
