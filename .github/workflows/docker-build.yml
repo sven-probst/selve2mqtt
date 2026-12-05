@@ -130,4 +130,18 @@ jobs:
         sarif_file: trivy-config.sarif
         category: trivy-config
 
+    - name: Upload Trivy reports as artifact
+      # Code scanning only shows alerts, not the report itself. Keep the raw
+      # SARIF files so the full report can be downloaded and inspected.
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: trivy-reports
+        path: |
+          trivy-image.sarif
+          trivy-config.sarif
+        retention-days: 30
+        if-no-files-found: warn
+
+
 
