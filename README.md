@@ -456,12 +456,25 @@ Dependency updates and CVE reporting are partially automated:
 
 The image scan runs after every build and additionally every Monday at 04:00 UTC
 (`schedule` trigger, `workflow_dispatch` for manual runs), so CVEs published after the
-last commit are still detected.
+last commit are still detected. The raw SARIF reports are kept as the `trivy-reports`
+artifact of each run for 30 days.
 
 `requirements.txt` uses `~=` ranges instead of exact pins: security fixes flow in
 automatically on the next build, but the *scan* is what tells you whether a pulled-in
 version is vulnerable. Scanning the built image (rather than only the requirements file)
 is required because it also covers Debian packages and transitive dependencies.
+
+### Handling build-only packages
+
+`pip`, `setuptools` and `wheel` are not runtime dependencies, but they end up in the
+image through two paths and are frequently reported by scanners:
+
+- the venv created by `python -m venv` (upgraded explicitly in the `Dockerfile`)
+- the copy bundled with the base image under `/usr/local` (removed in the runner stage)
+
+Neither is used when the container runs, so stale copies are pure scan noise. Because
+`--upgrade` is used rather than a version pin, the fix always lands automatically; if a
+future release ever breaks the build, pin it here.
 
 To make the build **fail** on findings, set `exit-code: '1'` on the Trivy steps. A
 finding can be suppressed with a `.trivyignore` file in the repository root and

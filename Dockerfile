@@ -16,9 +16,16 @@ COPY requirements.txt .
 RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 
+# setuptools/wheel are pulled in transitively as build dependencies of
+# sdist-only packages (pybase64, untangle, ...). They are not used at runtime,
+# but a stale copy triggers CVE alerts, so upgrade them explicitly before
+# installing the app dependencies to keep the venv free of an old copy:
+#   CVE-2025-47273  path traversal in PackageIndex.download   (fixed 78.1.1)
+#   CVE-2026-59890  MANIFEST.in exclusion bypass via NFC/NFD  (fixed 83.0.0)
 RUN --mount=type=cache,target=/root/.cache/pip \
-    pip install --upgrade pip && \
-    pip install -r requirements.txt
+    pip install --upgrade pip setuptools wheel && \
+    pip install -r requirements.txt && \
+    pip install --upgrade setuptools wheel
 
 FROM python:3.12-slim-trixie AS runner
 
@@ -37,6 +44,12 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     apt-get install -y --no-install-recommends curl
 
 COPY --from=builder /opt/venv /opt/venv
+
+# The base image ships its own pip/setuptools/wheel under /usr/local; the venv
+# copy takes precedence via PATH, so the bundled ones are dead weight that only
+# shows up as stale CVEs in image scans (e.g. CVE-2026-8643 in pip 25.0.1).
+# Remove them so nothing vulnerable remains on disk.
+RUN /usr/local/bin/python -m pip uninstall -y pip setuptools wheel || true
 
 COPY . .
 
