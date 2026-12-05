@@ -3,5 +3,7 @@ paho-mqtt~=2.2
 pyyaml~=6.0
 fastapi~=0.165
 uvicorn~=0.55
+# uvicorn is installed without [standard]; this provides the WebSocket protocol
+# implementation its server needs (transitive dep would otherwise be unpinned).
 websockets~=17.4
 pydantic~=2.14
