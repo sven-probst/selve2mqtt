@@ -83,7 +83,7 @@ jobs:
           .
 
     - name: Run Trivy vulnerability scanner (image)
-      uses: aquasecurity/trivy-action@0.36.0
+      uses: aquasecurity/trivy-action@v0.36.0
       with:
         image-ref: selve2mqtt:scan
         format: sarif
@@ -96,7 +96,7 @@ jobs:
         vuln-type: os,library
 
     - name: Run Trivy misconfiguration scanner (Dockerfile)
-      uses: aquasecurity/trivy-action@0.36.0
+      uses: aquasecurity/trivy-action@v0.36.0
       with:
         scan-type: config
         scan-ref: .
